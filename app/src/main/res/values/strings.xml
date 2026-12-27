@@ -59,4 +59,13 @@
     <string name="floating_notification_text">Floating button active</string>
     <string name="system_alert_window_permission">Floating Button Overlay</string>
     <string name="system_alert_window_summary">Required to show the floating prompt button</string>
+
+    <!-- Joyride & POCO C65 Android 15 Additions -->
+    <string name="voice_command">Voice</string>
+    <string name="provider_preset_label">AI Provider Preset (Free First)</string>
+    <string name="voice_language_label">Voice Recognition Language</string>
+    <string name="safety_confirm_label">Safety Confirmation</string>
+    <string name="safety_confirm_summary">Confirm before payments, transfers, sending messages, or deleting data</string>
+    <string name="battery_opt_label">Battery Optimization (POCO / HyperOS)</string>
+    <string name="battery_opt_summary">Allow background wake word &amp; accessibility without killing</string>
 </resources>

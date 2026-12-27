@@ -6,75 +6,180 @@
     android:orientation="vertical"
     android:gravity="center_horizontal">
 
-    <!-- Collapsed: floating action button -->
-    <ImageView
-        android:id="@+id/floatingBtn"
-        android:layout_width="56dp"
-        android:layout_height="56dp"
-        android:src="@android:drawable/ic_menu_compass"
-        android:contentDescription="Open agent prompt"
-        android:background="@drawable/ic_action_circle"
-        android:padding="12dp"
-        android:visibility="visible"
-        android:elevation="8dp"
-        android:clickable="true"
-        android:focusable="true" />
+    <!-- Collapsed: Joyride-style floating AI button with live mic indicator dot -->
+    <FrameLayout
+        android:id="@+id/floatingBtnContainer"
+        android:layout_width="60dp"
+        android:layout_height="60dp"
+        android:visibility="visible">
 
-    <!-- Expanded: input panel (initially hidden) -->
+        <ImageView
+            android:id="@+id/floatingBtn"
+            android:layout_width="56dp"
+            android:layout_height="56dp"
+            android:layout_gravity="center"
+            android:src="@android:drawable/ic_btn_speak_now"
+            android:contentDescription="Open Agentra AI overlay"
+            android:background="@drawable/ic_action_circle"
+            android:padding="13dp"
+            android:elevation="8dp"
+            android:clickable="true"
+            android:focusable="true" />
+
+        <View
+            android:id="@+id/micStatusDot"
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:layout_gravity="top|end"
+            android:layout_marginTop="2dp"
+            android:layout_marginEnd="2dp"
+            android:background="@drawable/ic_status_indicator" />
+    </FrameLayout>
+
+    <!-- Expanded: Joyride-style voice + text + live logs + START/STOP + safety panel -->
     <LinearLayout
         android:id="@+id/inputPanel"
-        android:layout_width="280dp"
+        android:layout_width="308dp"
         android:layout_height="wrap_content"
         android:orientation="vertical"
         android:visibility="gone"
-        android:background="@color/surface"
-        android:elevation="8dp"
-        android:padding="16dp">
+        android:background="@drawable/bg_card"
+        android:elevation="12dp"
+        android:padding="14dp">
 
-        <com.google.android.material.textfield.TextInputLayout
-            android:id="@+id/tilPrompt"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            style="@style/Widget.Agentra.TextInput"
-            android:hint="@string/floating_button_hint">
-
-            <com.google.android.material.textfield.TextInputEditText
-                android:id="@+id/etPrompt"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:inputType="textMultiLine"
-                android:maxLines="3"
-                android:minLines="2"
-                android:textColor="@color/on_surface"
-                android:textColorHint="@color/on_surface_variant"
-                android:textSize="14sp" />
-
-        </com.google.android.material.textfield.TextInputLayout>
-
+        <!-- Header: Status & Mic indicator -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:orientation="horizontal"
+            android:gravity="center_vertical">
+
+            <TextView
+                android:id="@+id/tvOverlayStatus"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Agentra AI • Tayyor"
+                android:textColor="@color/on_surface"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <ImageButton
+                android:id="@+id/btnVoiceOverlay"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Voice command"
+                android:src="@android:drawable/ic_btn_speak_now" />
+
+            <ImageButton
+                android:id="@+id/btnCancelOverlay"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Minimize"
+                android:src="@android:drawable/ic_menu_close_clear_cancel" />
+        </LinearLayout>
+
+        <!-- Safety Confirmation Banner (visible only before sensitive actions) -->
+        <LinearLayout
+            android:id="@+id/safetyConfirmBar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="vertical"
+            android:padding="10dp"
+            android:background="@color/surface_variant"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/tvSafetyReason"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="@color/on_surface"
+                android:textSize="12sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:orientation="horizontal"
+                android:gravity="end">
+
+                <Button
+                    android:id="@+id/btnSafetyDeny"
+                    android:layout_width="wrap_content"
+                    android:layout_height="34dp"
+                    android:layout_marginEnd="6dp"
+                    android:text="Bekor"
+                    android:textSize="11sp" />
+
+                <Button
+                    android:id="@+id/btnSafetyApprove"
+                    android:layout_width="wrap_content"
+                    android:layout_height="34dp"
+                    android:text="Tasdiqlash"
+                    android:textSize="11sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- Live Logs Box -->
+        <ScrollView
+            android:id="@+id/svOverlayLogs"
+            android:layout_width="match_parent"
+            android:layout_height="110dp"
+            android:layout_marginTop="8dp"
+            android:background="@color/background"
+            android:padding="8dp">
+
+            <TextView
+                android:id="@+id/tvOverlayLogs"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Buyruq bering yoki 'Hey Agentra' deng..."
+                android:textColor="@color/on_surface_variant"
+                android:textSize="11sp" />
+        </ScrollView>
+
+        <!-- Prompt Input -->
+        <EditText
+            android:id="@+id/etPrompt"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:hint="@string/floating_button_hint"
+            android:inputType="textMultiLine"
+            android:maxLines="2"
+            android:minLines="1"
+            android:padding="10dp"
+            android:background="@drawable/bg_input_field"
+            android:textColor="@color/on_surface"
+            android:textColorHint="@color/on_surface_variant"
+            android:textSize="13sp" />
+
+        <!-- START / STOP Controls -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
             android:orientation="horizontal"
             android:gravity="end">
 
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/btnCancelOverlay"
+            <Button
+                android:id="@+id/btnStopOverlay"
                 android:layout_width="wrap_content"
-                android:layout_height="40dp"
+                android:layout_height="38dp"
                 android:layout_marginEnd="8dp"
-                android:text="Cancel"
-                android:textSize="13sp"
-                style="@style/Widget.Agentra.Button.Secondary" />
+                android:text="STOP"
+                android:textSize="12sp"
+                android:visibility="gone" />
 
-            <com.google.android.material.button.MaterialButton
+            <Button
                 android:id="@+id/btnSubmitOverlay"
                 android:layout_width="wrap_content"
-                android:layout_height="40dp"
-                android:text="@string/floating_button_execute"
-                android:textSize="13sp"
-                style="@style/Widget.Agentra.Button.Primary" />
-
+                android:layout_height="38dp"
+                android:text="START"
+                android:textSize="12sp" />
         </LinearLayout>
 
     </LinearLayout>

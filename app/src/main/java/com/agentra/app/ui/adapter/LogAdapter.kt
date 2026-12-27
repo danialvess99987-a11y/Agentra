@@ -32,13 +32,17 @@ class LogAdapter : RecyclerView.Adapter<LogAdapter.LogViewHolder>() {
     override fun getItemCount() = logs.size
 
     fun addLog(message: String, type: LogType) {
+        if (logs.size >= 200) {
+            logs.removeAt(0)
+            try { notifyItemRemoved(0) } catch (_: NullPointerException) {}
+        }
         logs.add(LogEntry(System.currentTimeMillis(), message, type))
-        notifyItemInserted(logs.size - 1)
+        try { notifyItemInserted(logs.size - 1) } catch (_: NullPointerException) {}
     }
 
     fun clear() {
         logs.clear()
-        notifyDataSetChanged()
+        try { notifyDataSetChanged() } catch (_: NullPointerException) {}
     }
 
     inner class LogViewHolder(private val binding: ItemLogBinding) : RecyclerView.ViewHolder(binding.root) {

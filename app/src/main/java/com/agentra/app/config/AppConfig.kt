@@ -33,6 +33,18 @@ class AppConfig(context: Context) {
         get() = prefs.getLong(KEY_EXECUTION_DELAY, 500L)
         set(value) = prefs.edit().putLong(KEY_EXECUTION_DELAY, value).apply()
 
+    var providerId: String
+        get() = prefs.getString(KEY_PROVIDER_ID, AIProvider.GEMINI_FREE.id) ?: AIProvider.GEMINI_FREE.id
+        set(value) = prefs.edit().putString(KEY_PROVIDER_ID, value).apply()
+
+    var voiceLanguage: String
+        get() = prefs.getString(KEY_VOICE_LANGUAGE, "auto") ?: "auto"
+        set(value) = prefs.edit().putString(KEY_VOICE_LANGUAGE, value).apply()
+
+    var requireSafetyConfirmation: Boolean
+        get() = prefs.getBoolean(KEY_SAFETY_CONFIRMATION, true)
+        set(value) = prefs.edit().putBoolean(KEY_SAFETY_CONFIRMATION, value).apply()
+
     // ─── Wake Word Configuration ───
 
     var isWakeWordEnabled: Boolean
@@ -48,6 +60,23 @@ class AppConfig(context: Context) {
     var isFloatingButtonEnabled: Boolean
         get() = prefs.getBoolean(KEY_FLOATING_BUTTON_ENABLED, false)
         set(value) = prefs.edit().putBoolean(KEY_FLOATING_BUTTON_ENABLED, value).apply()
+
+    fun applyProviderPreset(provider: AIProvider) {
+        providerId = provider.id
+        apiEndpoint = provider.defaultEndpoint
+        modelName = provider.defaultModel
+    }
+
+    fun getEffectiveProvider(): AIProvider {
+        val detected = AIProvider.detectFromEndpoint(apiEndpoint)
+        return if (apiEndpoint.contains("generativelanguage.googleapis.com", ignoreCase = true)) {
+            AIProvider.GEMINI_FREE
+        } else if (prefs.contains(KEY_PROVIDER_ID)) {
+            AIProvider.fromId(providerId)
+        } else {
+            detected
+        }
+    }
 
     fun save() {
         prefs.edit().apply()
@@ -79,6 +108,9 @@ class AppConfig(context: Context) {
         private const val KEY_TEMPERATURE = "temperature"
         private const val KEY_MAX_TOKENS = "max_tokens"
         private const val KEY_EXECUTION_DELAY = "execution_delay"
+        private const val KEY_PROVIDER_ID = "provider_id"
+        private const val KEY_VOICE_LANGUAGE = "voice_language"
+        private const val KEY_SAFETY_CONFIRMATION = "safety_confirmation"
 
         // Wake word keys
         private const val KEY_WAKE_WORD_ENABLED = "wake_word_enabled"

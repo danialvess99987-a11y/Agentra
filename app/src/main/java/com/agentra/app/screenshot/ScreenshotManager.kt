@@ -6,8 +6,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.hardware.HardwareBuffer
 import android.os.Build
+import android.util.Log
 import android.view.Display
 import androidx.annotation.RequiresApi
 import com.agentra.app.service.AgentAccessibilityService
@@ -16,11 +16,11 @@ import java.util.concurrent.Executors
 import kotlin.coroutines.resume
 
 /**
- * Captures screenshots using [AccessibilityService.takeScreenshot] (Android 11+).
+ * Captures screenshots using [AccessibilityService.takeScreenshot] (Android 11–15 / API 30–35+).
  *
- * No MediaProjection permission dialog needed — the accessibility service
- * can capture the screen silently. Falls back to a placeholder bitmap
- * on API < 30 or when the accessibility service is not connected.
+ * Properly converts [AccessibilityService.ScreenshotResult.getHardwareBuffer] to a software
+ * ARGB_8888 [Bitmap] and always closes the [android.hardware.HardwareBuffer] to prevent
+ * graphics memory leaks on RAM-constrained devices like POCO C65.
  */
 class ScreenshotManager(private val context: Context) {
 
@@ -29,12 +29,12 @@ class ScreenshotManager(private val context: Context) {
 
     /**
      * Captures a screenshot via the accessibility service API.
-     *
-     * This is a suspend function that waits for the async callback from
-     * [AccessibilityService.takeScreenshot].
+     * Returns null if capture fails on API 30+, allowing the agent to retry or fall back
+     * to UI-hierarchy-only reasoning.
      */
     suspend fun captureScreen(): Bitmap? {
-        val service = AgentAccessibilityService.instance ?: return createPlaceholder("No accessibility service")
+        val service = AgentAccessibilityService.instance
+            ?: return createPlaceholder("No accessibility service")
 
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             return createPlaceholder("Screen capture requires Android 11+")
@@ -54,47 +54,38 @@ class ScreenshotManager(private val context: Context) {
                     executor,
                     object : AccessibilityService.TakeScreenshotCallback {
                         override fun onSuccess(screenshot: AccessibilityService.ScreenshotResult) {
+                            var softwareBitmap: Bitmap? = null
                             try {
-                                val bitmap = if (Build.VERSION.SDK_INT >= 37) {
-                                    // API 37+: ScreenshotResult exposes hardwareBuffer + colorSpace
-                                    // Use Bitmap.wrapHardwareBuffer() to convert (available since API 26)
-                                    val hardwareBuffer: HardwareBuffer = screenshot.hardwareBuffer
-                                    val colorSpace = screenshot.colorSpace
-                                    try {
-                                        Bitmap.wrapHardwareBuffer(hardwareBuffer, colorSpace)
-                                    } finally {
-                                        // CRITICAL: Close HardwareBuffer to prevent graphics memory leak.
-                                        // Android 17 (API 37) has aggressive ART garbage collection and
-                                        // unclosed buffers trigger system-enforced app termination.
-                                        hardwareBuffer.close()
+                                val hardwareBuffer = screenshot.hardwareBuffer
+                                val colorSpace = screenshot.colorSpace
+                                try {
+                                    val hwBitmap = Bitmap.wrapHardwareBuffer(hardwareBuffer, colorSpace)
+                                    if (hwBitmap != null) {
+                                        // Copy to software bitmap so JPEG compression & scaling work safely on all Android 11-15 devices
+                                        softwareBitmap = hwBitmap.copy(Bitmap.Config.ARGB_8888, false)
+                                        hwBitmap.recycle()
                                     }
-                                } else {
-                                    // API 30-36: Use reflection for getBitmap() cross-compat
-                                    try {
-                                        val m = screenshot::class.java.getMethod("getBitmap")
-                                        m.invoke(screenshot) as? Bitmap
-                                    } catch (_: Exception) {
-                                        null
-                                    }
+                                } finally {
+                                    // Always close HardwareBuffer immediately to avoid OOM on low-RAM devices (e.g. POCO C65)
+                                    hardwareBuffer.close()
                                 }
-                                if (cont.isActive) cont.resume(bitmap)
                             } catch (e: Exception) {
-                                if (cont.isActive) cont.resume(null)
+                                Log.e(TAG, "Failed to decode screenshot buffer: ${e.message}")
                             } finally {
+                                if (cont.isActive) cont.resume(softwareBitmap)
                                 executor.shutdown()
                             }
                         }
 
                         override fun onFailure(errorCode: Int) {
+                            Log.w(TAG, "takeScreenshot failed with errorCode=$errorCode")
                             if (cont.isActive) cont.resume(null)
                             executor.shutdown()
                         }
                     }
                 )
             } catch (e: Exception) {
-                // takeScreenshot() can throw SecurityException synchronously if the
-                // accessibility service's screenshot capability is blocked by the OS
-                // (e.g. misconfigured manifest flags like missing isAccessibilityTool on API 37).
+                Log.e(TAG, "takeScreenshot threw exception: ${e.message}")
                 if (cont.isActive) cont.resume(null)
                 executor.shutdown()
             }
@@ -103,18 +94,22 @@ class ScreenshotManager(private val context: Context) {
 
     private fun createPlaceholder(message: String): Bitmap {
         val dm = context.resources.displayMetrics
-        val width = dm.widthPixels.coerceAtLeast(1080)
-        val height = dm.heightPixels.coerceAtLeast(1920)
+        val width = dm.widthPixels.coerceAtLeast(720)
+        val height = dm.heightPixels.coerceAtLeast(1280)
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         canvas.drawColor(Color.DKGRAY)
         val paint = Paint().apply {
             color = Color.WHITE
-            textSize = 48f
+            textSize = 36f
             textAlign = Paint.Align.CENTER
         }
         canvas.drawText("Agentra - Screen Capture", width / 2f, height / 2f, paint)
-        canvas.drawText(message, width / 2f, height / 2f + 80, paint)
+        canvas.drawText(message, width / 2f, height / 2f + 60, paint)
         return bitmap
+    }
+
+    companion object {
+        private const val TAG = "ScreenshotManager"
     }
 }

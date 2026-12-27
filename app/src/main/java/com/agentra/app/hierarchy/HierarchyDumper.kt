@@ -1,59 +1,39 @@
 package com.agentra.app.hierarchy
 
-import android.view.accessibility.AccessibilityNodeInfo
 import android.graphics.Rect
+import android.view.accessibility.AccessibilityNodeInfo
 import java.util.Locale
 
 /**
  * Walks the AccessibilityNodeInfo tree and produces a structured text dump
- * of the UI hierarchy — Android's built-in equivalent of uiautomator2.dump_hierarchy().
- *
- * Each node includes:
- *   text, contentDescription, className, packageName, clickable, editable,
- *   bounds, checked, enabled, and children recursively.
+ * of the UI hierarchy with normalized center coordinates for accurate tapping.
  */
 object HierarchyDumper {
 
-    private const val MAX_DEPTH = 10
+    private const val MAX_DEPTH = 12
     private const val MAX_SIBLINGS = 40
-    private const val MAX_TOTAL_NODES = 200
+    private const val MAX_TOTAL_NODES = 160
 
-    /**
-     * Dumps the full accessibility tree rooted at [root].
-     * Returns a structured indented string.
-     */
-    fun dump(root: AccessibilityNodeInfo?): String {
+    fun dump(root: AccessibilityNodeInfo?, screenWidth: Int = 1080, screenHeight: Int = 1920): String {
         if (root == null) return "[No accessibility root available]"
 
         val sb = StringBuilder()
         var nodeCount = 0
 
         fun walk(node: AccessibilityNodeInfo, depth: Int) {
-            if (nodeCount >= MAX_TOTAL_NODES) return
-            if (depth > MAX_DEPTH) return
+            if (nodeCount >= MAX_TOTAL_NODES || depth > MAX_DEPTH) return
 
-            // Indentation
-            val indent = buildString { repeat(depth * 2) { append(' ') } }
+            val indent = "  ".repeat(depth)
             val prefix = if (depth == 0) "├─ " else "│ ".repeat(depth - 1) + "├─ "
-
-            // Node label
-            val label = buildNodeLabel(node)
             sb.append(indent)
             if (depth > 0) sb.append(prefix)
-            sb.appendLine(label)
-
+            sb.appendLine(buildNodeLabel(node, screenWidth, screenHeight))
             nodeCount++
 
-            // Children
             val childCount = minOf(node.childCount, MAX_SIBLINGS)
             for (i in 0 until childCount) {
                 val child = node.getChild(i) ?: continue
-                try {
-                    walk(child, depth + 1)
-                } finally {
-                    // Avoid leaking nodes
-                    try { child.recycle() } catch (_: Exception) {}
-                }
+                walk(child, depth + 1)
             }
         }
 
@@ -63,47 +43,49 @@ object HierarchyDumper {
             sb.appendLine("[Error during hierarchy walk: ${e.message}]")
         }
 
-        // Trim trailing whitespace lines
-        return sb.toString().trimEnd()
-                .ifEmpty { "[Empty hierarchy]" }
+        return sb.toString().trimEnd().ifEmpty { "[Empty hierarchy]" }
     }
 
     /**
-     * Dumps only the interactive elements (clickable, focusable, editable, checked, etc.)
-     * - more concise version for LLM consumption.
+     * Dumps interactive & visible text elements with normalized `center=(x,y)` coordinates
+     * so the AI agent can tap accurately across any screen resolution (e.g. POCO C65 720x1600).
      */
-    fun dumpInteractive(root: AccessibilityNodeInfo?): String {
+    fun dumpInteractive(
+        root: AccessibilityNodeInfo?,
+        screenWidth: Int = 1080,
+        screenHeight: Int = 1920
+    ): String {
         if (root == null) return "[No accessibility root available]"
 
         val sb = StringBuilder()
         var nodeCount = 0
+        val w = screenWidth.coerceAtLeast(1)
+        val h = screenHeight.coerceAtLeast(1)
+
+        val pkgName = root.packageName?.toString()
+        if (!pkgName.isNullOrBlank()) {
+            sb.appendLine("ActiveApp: $pkgName | Screen: ${w}x${h}")
+        }
 
         fun walk(node: AccessibilityNodeInfo, depth: Int) {
-            if (nodeCount >= MAX_TOTAL_NODES) return
-            if (depth > MAX_DEPTH) return
+            if (nodeCount >= MAX_TOTAL_NODES || depth > MAX_DEPTH) return
 
             val isInteractive = node.isClickable || node.isFocusable || node.isEditable ||
-                    node.isCheckable || node.isScrollable || node.isChecked ||
-                    !node.text.isNullOrBlank() ||
-                    !node.contentDescription.isNullOrBlank()
+                node.isCheckable || node.isScrollable || node.isChecked ||
+                !node.text.isNullOrBlank() ||
+                !node.contentDescription.isNullOrBlank()
 
             if (isInteractive) {
-                val indent = buildString { repeat(depth * 2) { append(' ') } }
-                val prefix = if (depth == 0) "" else "│ ".repeat(depth - 1) + "├─ "
+                val indent = "  ".repeat(depth.coerceAtMost(6))
                 sb.append(indent)
-                if (depth > 0) sb.append(prefix)
-                sb.appendLine(buildNodeLabel(node))
+                sb.appendLine(buildNodeLabel(node, w, h))
                 nodeCount++
             }
 
             val childCount = minOf(node.childCount, MAX_SIBLINGS)
             for (i in 0 until childCount) {
                 val child = node.getChild(i) ?: continue
-                try {
-                    walk(child, if (isInteractive) depth + 1 else depth)
-                } finally {
-                    try { child.recycle() } catch (_: Exception) {}
-                }
+                walk(child, if (isInteractive) depth + 1 else depth)
             }
         }
 
@@ -117,8 +99,44 @@ object HierarchyDumper {
     }
 
     /**
-     * Finds an element by text or content description and returns its center coordinates.
+     * Finds the deepest UI node containing screen pixel coordinate (xPx, yPx) and returns
+     * its human-readable text/contentDescription for safety inspection.
      */
+    fun describeElementAt(root: AccessibilityNodeInfo?, xPx: Int, yPx: Int): String {
+        if (root == null) return ""
+        var bestLabel = ""
+        var bestArea = Int.MAX_VALUE
+        val rect = Rect()
+
+        fun walk(node: AccessibilityNodeInfo, depth: Int) {
+            if (depth > MAX_DEPTH) return
+            node.getBoundsInScreen(rect)
+            if (rect.contains(xPx, yPx)) {
+                val label = listOfNotNull(
+                    node.text?.toString()?.takeIf { it.isNotBlank() },
+                    node.contentDescription?.toString()?.takeIf { it.isNotBlank() },
+                    node.viewIdResourceName?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+                ).joinToString(" ")
+                val area = rect.width() * rect.height()
+                if (label.isNotBlank() && area <= bestArea) {
+                    bestArea = area
+                    bestLabel = label
+                }
+                val childCount = minOf(node.childCount, MAX_SIBLINGS)
+                for (i in 0 until childCount) {
+                    val child = node.getChild(i) ?: continue
+                    walk(child, depth + 1)
+                }
+            }
+        }
+
+        try {
+            walk(root, 0)
+        } catch (_: Exception) {
+        }
+        return bestLabel
+    }
+
     fun findNodeByText(root: AccessibilityNodeInfo?, query: String): AccessibilityNodeInfo? {
         if (root == null) return null
         return try {
@@ -136,55 +154,41 @@ object HierarchyDumper {
                 for (i in 0 until node.childCount) {
                     val child = node.getChild(i) ?: continue
                     search(child)
-                    child.recycle()
+                    if (found != null) return
                 }
             }
 
             search(root)
             found
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             null
         }
     }
 
-    // ─── Private helpers ───
-
-    private fun buildNodeLabel(node: AccessibilityNodeInfo): String {
+    private fun buildNodeLabel(node: AccessibilityNodeInfo, screenWidth: Int, screenHeight: Int): String {
         val parts = mutableListOf<String>()
 
-        // Class name (simplified)
-        val className = node.className?.toString()?.substringAfterLast('.') ?: "Unknown"
+        val className = node.className?.toString()?.substringAfterLast('.') ?: "View"
         parts.add(className)
 
-        // Text
-        val text = node.text?.toString()?.take(80)
+        val text = node.text?.toString()?.replace('\n', ' ')?.take(80)
         if (!text.isNullOrBlank()) parts.add("text=\"$text\"")
 
-        // Content description
-        val desc = node.contentDescription?.toString()?.take(80)
+        val desc = node.contentDescription?.toString()?.replace('\n', ' ')?.take(80)
         if (!desc.isNullOrBlank()) parts.add("desc=\"$desc\"")
 
-        // Package
-        val pkg = node.packageName?.toString()
-        if (!pkg.isNullOrBlank()) parts.add("pkg=$pkg")
-
-        // Bounds
         val bounds = Rect()
         node.getBoundsInScreen(bounds)
-        if (!bounds.isEmpty) {
-            parts.add("bounds=[${bounds.left},${bounds.top}][${bounds.right},${bounds.bottom}]")
+        if (!bounds.isEmpty && screenWidth > 0 && screenHeight > 0) {
+            val cx = (bounds.exactCenterX() / screenWidth).coerceIn(0f, 1f)
+            val cy = (bounds.exactCenterY() / screenHeight).coerceIn(0f, 1f)
+            parts.add(String.format(Locale.US, "center=(%.2f,%.2f)", cx, cy))
         }
 
-        // Boolean flags
         if (node.isClickable) parts.add("clickable")
-        if (node.isFocusable) parts.add("focusable")
         if (node.isEditable) parts.add("editable")
-        if (node.isChecked) parts.add("checked")
-        if (node.isCheckable) parts.add("checkable")
-        if (node.isSelected) parts.add("selected")
         if (node.isScrollable) parts.add("scrollable")
-        if (node.isEnabled) parts.add("enabled")
-        if (node.isPassword) parts.add("password")
+        if (node.isChecked) parts.add("checked")
         if (node.isLongClickable) parts.add("longClickable")
 
         return parts.joinToString(" | ")

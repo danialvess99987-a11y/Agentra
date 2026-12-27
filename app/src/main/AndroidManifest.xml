@@ -5,11 +5,27 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <!-- Android 11-15 package visibility for launching apps and binding SpeechRecognizer -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
 
     <application
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -20,6 +36,7 @@
         <activity
             android:name=".ui.MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:theme="@style/Theme.Agentra">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -58,16 +75,12 @@
                 android:resource="@xml/accessibility_service_config" />
         </service>
 
-        <!-- Wake Word Detection Service -->
+        <!-- Wake Word Detection Service (Android 15 microphone FGS compliant) -->
         <service
             android:name=".service.WakeWordService"
             android:exported="false"
             android:foregroundServiceType="microphone"
-            tools:ignore="ExportedService">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="wake_word_detection" />
-        </service>
+            tools:ignore="ExportedService" />
 
         <!-- Default Assistant Service (VoiceInteractionService) -->
         <service
@@ -95,12 +108,16 @@
             android:exported="false"
             android:permission="android.permission.BIND_RECOGNITION_SERVICE" />
 
-        <!-- Floating Button Overlay Service -->
+        <!-- Floating AI Overlay & Agent Execution Service -->
         <service
             android:name=".service.FloatingPromptService"
             android:exported="false"
-            android:foregroundServiceType="systemExempted"
-            tools:ignore="ExportedService" />
+            android:foregroundServiceType="specialUse"
+            tools:ignore="ExportedService">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="floating_ai_assistant_overlay" />
+        </service>
 
         <!-- Notification Reader Service -->
         <service
